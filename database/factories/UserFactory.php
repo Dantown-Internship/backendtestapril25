@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\RoleEnum;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -14,10 +16,15 @@ use Illuminate\Support\Str;
  */
 final class UserFactory extends Factory
 {
-    /**
+ /**
      * The current password being used by the factory.
      */
     protected static ?string $password;
+
+    /**
+     * The model being used by the factory.
+     */
+    protected $model = User::class;
 
     /**
      * Define the model's default state.
@@ -32,6 +39,8 @@ final class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => self::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'company_id' => Company::factory(),
+            'role' => RoleEnum::Employee,
         ];
     }
 
@@ -42,6 +51,34 @@ final class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => RoleEnum::Admin,
+        ]);
+    }
+
+    public function manager(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => RoleEnum::Manager,
+        ]);
+    }
+
+    public function employee(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => RoleEnum::Employee,
+        ]);
+    }
+
+    public function forCompany(Company $company): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'company_id' => $company->id,
         ]);
     }
 }
