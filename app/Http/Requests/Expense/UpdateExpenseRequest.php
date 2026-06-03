@@ -17,24 +17,20 @@ final class UpdateExpenseRequest extends FormRequest
         return true;
     }
 
-   /**
+    /**
      * Get the validation rules that apply to the request.
      */
     public function rules(): array
     {
         return [
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'amount' => ['sometimes', 'required', 'numeric', 'min:100'],
+            'amount' => ['sometimes', 'required', 'numeric', 'min:0.01'],
             'category' => ['sometimes', 'required', 'string', 'max:255'],
         ];
     }
 
-
     /**
      * Configure the validator instance.
-     *
-     * @param  Validator  $validator
-     * @return void
      */
     public function withValidator(Validator $validator): void
     {

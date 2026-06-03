@@ -21,9 +21,8 @@ final class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'role' => $this->role->value,
-            'company_id' => $this->company_id,
             'company' => CompanyResource::make($this->whenLoaded('company')),
-    
+
         ];
     }
 }

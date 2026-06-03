@@ -20,7 +20,9 @@ final class WeeklyExpenseReport extends Command
     {
 
         SendWeeklyExpenseReportJob::dispatch();
+        
+        $this->info('Weekly expense report job queued.');
 
-        $this->info('Weekly expense reports sent successfully.');
+        return self::SUCCESS;
     }
 }
