@@ -11,7 +11,5 @@ Artisan::command('inspire', function () {
 
 Schedule::job(new SendWeeklyExpenseReport)->weekly();
 
-Schedule::job(new SendWeeklyExpenseReport)->everyMinute();
-
 
 
