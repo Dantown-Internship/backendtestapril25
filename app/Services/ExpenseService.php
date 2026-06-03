@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Expense;
 use App\Models\User;
+use App\Traits\LogActivity;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -13,12 +14,13 @@ use Illuminate\Support\Facades\Cache;
 
 final class ExpenseService
 {
-    private const LIST_CACHE_TTL_SECONDS = 600;
+    use LogActivity;
 
+    
     /**
      * @param  array{search?: string|null, page?: int}  $filters
      */
-    public function indexPage(array $filters = [])
+    public function indexPage(array $filters = []): LengthAwarePaginator
     {
         $companyId = (int) Auth::user()->company_id;
 
@@ -28,7 +30,7 @@ final class ExpenseService
 
         $key = "expenses:company:{$companyId}";
 
-        return Cache::remember($key, self::LIST_CACHE_TTL_SECONDS, function () use ($filters): LengthAwarePaginator {
+        return Cache::remember($key, 600, function () use ($filters): LengthAwarePaginator {
             return $this->query($filters)->latest()->paginate(15);
         });
     }
@@ -57,16 +59,25 @@ final class ExpenseService
      */
     public function update(Expense $expense, array $data): Expense
     {
+        $old = $this->expenseAuditSnapshot($expense);
+
         $expense->update($data);
+
+        $expense->refresh();
+
+        $this->logExpenseUpdated($expense, $old, $this->expenseAuditSnapshot($expense));
 
         $this->forgetListCache((int) $expense->company_id);
 
-        return $expense->refresh()->load(['user', 'company']);
+        return $expense->load(['user', 'company']);
     }
 
     public function delete(Expense $expense): void
     {
         $companyId = (int) $expense->company_id;
+        $old = $this->expenseAuditSnapshot($expense);
+
+        $this->logExpenseDeleted($expense, $old);
 
         $expense->delete();
 
@@ -92,7 +103,6 @@ final class ExpenseService
 
     /**
      * @param  array{search?: string|null}  $filters
-     *
      * @return Builder<Expense>
      */
     private function query(array $filters): Builder
