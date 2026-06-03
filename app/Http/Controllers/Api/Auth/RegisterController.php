@@ -18,18 +18,11 @@ final class RegisterController extends Controller
 
     /**
      * Register a new user and return a token.
-     *
-     * @param  StoreUserRequest  $request
-     * @return JsonResponse
      */
     public function __invoke(StoreUserRequest $request): JsonResponse
     {
         $user = $this->userService->create($request->validated());
 
-        return $this->respondWithResource(
-            UserResource::make($user),
-            'User registered successfully.',
-            201,
-        );
+        return $this->respondWithResource(UserResource::make($user), 'User registered successfully.', 201);
     }
 }

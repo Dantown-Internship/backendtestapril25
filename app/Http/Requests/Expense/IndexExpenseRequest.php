@@ -16,13 +16,14 @@ final class IndexExpenseRequest extends FormRequest
         return true;
     }
 
-   /**
+    /**
      * Get the validation rules that apply to the request.
      */
     public function rules(): array
     {
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'page' => ['sometimes', 'integer', 'min:1'],
         ];
     }
 }
