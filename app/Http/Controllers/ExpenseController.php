@@ -3,94 +3,70 @@
 namespace App\Http\Controllers;
 
 use App\Models\Expense;
+use App\Services\ExpenseService;
+use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 
 class ExpenseController extends Controller
 {
-    public function index(Request $request)
-    {
-        $companyId = $request->user()->company_id;
-        $search = $request->get('search', '');
-        $page = $request->get('page', 1);
-        
-        $cacheKey = "expenses_{$companyId}_page_{$page}_search_{$search}";
-        
-        // Use tags if supported (e.g. Redis), fallback to simple remember if not configured
-        if (Cache::supportsTags()) {
-            $expenses = Cache::tags(["company_{$companyId}_expenses"])->remember($cacheKey, 600, function() use ($search) {
-                return $this->getExpensesQuery($search);
-            });
-        } else {
-            $expenses = Cache::remember($cacheKey, 60, function() use ($search) {
-                return $this->getExpensesQuery($search);
-            });
-        }
+    use ApiResponseTrait;
 
-        return response()->json($expenses);
+    protected $expenseService;
+
+    public function __construct(ExpenseService $expenseService)
+    {
+        $this->expenseService = $expenseService;
     }
 
-    private function getExpensesQuery($search)
+    public function index(Request $request)
     {
-        $query = Expense::with('user');
-        if ($search) {
-            $query->where(function($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('category', 'like', "%{$search}%");
-            });
-        }
-        return $query->paginate(15);
+        $expenses = $this->expenseService->getExpenses(
+            $request->user()->company_id,
+            $request->get('search', ''),
+            $request->get('page', 1)
+        );
+
+        return $this->successResponse($expenses);
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'title' => 'required|string|max:255',
             'amount' => 'required|numeric',
             'category' => 'required|string|max:255',
         ]);
 
-        $expense = Expense::create([
-            'company_id' => $request->user()->company_id,
-            'user_id' => $request->user()->id,
-            'title' => $request->title,
-            'amount' => $request->amount,
-            'category' => $request->category,
-        ]);
+        $expense = $this->expenseService->createExpense(
+            $data, 
+            $request->user()->company_id, 
+            $request->user()->id
+        );
 
-        $this->clearCache($request->user()->company_id);
-
-        return response()->json($expense, 201);
+        return $this->successResponse($expense, 201);
     }
 
     public function update(Request $request, Expense $expense)
     {
-        $request->validate([
+        $data = $request->validate([
             'title' => 'string|max:255',
             'amount' => 'numeric',
             'category' => 'string|max:255',
         ]);
 
-        $expense->update($request->only(['title', 'amount', 'category']));
+        $updatedExpense = $this->expenseService->updateExpense(
+            $expense, 
+            $data, 
+            $request->user()->company_id
+        );
 
-        $this->clearCache($request->user()->company_id);
-
-        return response()->json($expense);
+        return $this->successResponse($updatedExpense);
     }
 
     public function destroy(Request $request, Expense $expense)
     {
-        $expense->delete();
-        
-        $this->clearCache($request->user()->company_id);
+        $this->expenseService->deleteExpense($expense, $request->user()->company_id);
 
         return response()->json(null, 204);
-    }
-
-    private function clearCache($companyId)
-    {
-        if (Cache::supportsTags()) {
-            Cache::tags(["company_{$companyId}_expenses"])->flush();
-        }
     }
 }

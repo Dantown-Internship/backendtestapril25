@@ -2,17 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Company;
-use App\Models\User;
+use App\Services\AuthService;
+use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    use ApiResponseTrait;
+
+    protected $authService;
+
+    public function __construct(AuthService $authService)
+    {
+        $this->authService = $authService;
+    }
+
     public function register(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'company_name' => 'required|string|max:255',
             'company_email' => 'required|string|email|max:255|unique:companies,email',
             'name' => 'required|string|max:255',
@@ -20,47 +27,20 @@ class AuthController extends Controller
             'password' => 'required|string|min:8',
         ]);
 
-        $company = Company::create([
-            'name' => $request->company_name,
-            'email' => $request->company_email,
-        ]);
+        $result = $this->authService->registerCompanyAndAdmin($data);
 
-        $user = User::withoutGlobalScopes()->create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'company_id' => $company->id,
-            'role' => 'Admin',
-        ]);
-
-        return response()->json([
-            'message' => 'Company and Admin registered successfully.',
-            'token' => $user->createToken('auth_token')->plainTextToken,
-        ], 201);
+        return $this->successMessage('Company and Admin registered successfully.', $result, 201);
     }
 
-    /**
-     * @unauthenticated
-     */
     public function login(Request $request)
     {
-        $request->validate([
+        $credentials = $request->validate([
             'email' => 'required|email',
             'password' => 'required',
         ]);
 
-        $user = User::withoutGlobalScopes()->where('email', $request->email)->first();
+        $result = $this->authService->login($credentials);
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
-            ]);
-        }
-
-        return response()->json([
-            'message' => 'Logged in successfully.',
-            'token' => $user->createToken('auth_token')->plainTextToken,
-            'user' => $user,
-        ]);
+        return $this->successMessage('Logged in successfully.', $result);
     }
 }

@@ -3,48 +3,51 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\UserService;
+use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
+    use ApiResponseTrait;
+
+    protected $userService;
+
+    public function __construct(UserService $userService)
+    {
+        $this->userService = $userService;
+    }
+
     public function index()
     {
-        $users = User::paginate(15);
-        return response()->json($users);
+        $users = $this->userService->getUsers();
+        
+        return $this->successResponse($users);
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8',
             'role' => ['required', Rule::in(['Admin', 'Manager', 'Employee'])],
         ]);
 
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'company_id' => $request->user()->company_id,
-            'role' => $request->role,
-        ]);
+        $user = $this->userService->createUser($data, $request->user()->company_id);
 
-        return response()->json($user, 201);
+        return $this->successResponse($user, 201);
     }
 
     public function update(Request $request, User $user)
     {
-        $request->validate([
+        $data = $request->validate([
             'role' => ['required', Rule::in(['Admin', 'Manager', 'Employee'])],
         ]);
 
-        $user->update([
-            'role' => $request->role,
-        ]);
+        $updatedUser = $this->userService->updateUserRole($user, $data['role']);
 
-        return response()->json($user);
+        return $this->successResponse($updatedUser);
     }
 }
