@@ -13,7 +13,7 @@ class ExpenseApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_can_create_expense()
+    private function makeCompanyAndAdmin(): array
     {
         $company = Company::create(['name' => 'Test Company', 'email' => 'test@company.com']);
         $admin = User::withoutGlobalScopes()->create([
@@ -24,6 +24,13 @@ class ExpenseApiTest extends TestCase
             'role' => Role::Admin->value,
         ]);
 
+        return [$company, $admin];
+    }
+
+    public function test_admin_can_create_expense()
+    {
+        [$company, $admin] = $this->makeCompanyAndAdmin();
+
         $response = $this->actingAs($admin, 'sanctum')->postJson('/api/expenses', [
             'title' => 'Test Expense',
             'amount' => 100.50,
@@ -31,6 +38,7 @@ class ExpenseApiTest extends TestCase
         ]);
 
         $response->assertStatus(201);
+        $response->assertJsonStructure(['data' => ['id', 'title', 'amount', 'category']]);
         $this->assertDatabaseHas('expenses', [
             'title' => 'Test Expense',
             'company_id' => $company->id,
@@ -86,13 +94,9 @@ class ExpenseApiTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_expense_response_includes_money_fields()
+    public function test_expense_response_has_structured_money_and_resource_format()
     {
-        $company = Company::create(['name' => 'Test Company', 'email' => 'test@company.com']);
-        $admin = User::withoutGlobalScopes()->create([
-            'name' => 'Admin', 'email' => 'admin2@test.com', 'password' => bcrypt('password'),
-            'company_id' => $company->id, 'role' => Role::Admin->value,
-        ]);
+        [$company, $admin] = $this->makeCompanyAndAdmin();
 
         $response = $this->actingAs($admin, 'sanctum')->postJson('/api/expenses', [
             'title' => 'Money Expense',
@@ -101,8 +105,13 @@ class ExpenseApiTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonStructure(['amount_value', 'amount_formatted', 'currency']);
-        $this->assertEquals('NGN', $response->json('currency'));
-        $this->assertEquals('200.00', $response->json('amount_value'));
+        $response->assertJsonPath('data.amount.currency', 'NGN');
+        $response->assertJsonPath('data.amount.value', '200.00');
+        $response->assertJsonStructure([
+            'data' => [
+                'id', 'title', 'category', 'created_at', 'updated_at',
+                'amount' => ['value', 'formatted', 'currency'],
+            ],
+        ]);
     }
 }

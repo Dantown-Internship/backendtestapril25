@@ -2,53 +2,41 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\Role;
+use App\Http\Requests\StoreUserRequest;
+use App\Http\Requests\UpdateUserRoleRequest;
+use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\UserService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rules\Enum;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class UserController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $userService;
+    public function __construct(protected UserService $userService) {}
 
-    public function __construct(UserService $userService)
-    {
-        $this->userService = $userService;
-    }
-
-    public function index()
+    public function index(): AnonymousResourceCollection
     {
         $users = $this->userService->getUsers();
 
-        return $this->successResponse($users);
+        return UserResource::collection($users);
     }
 
-    public function store(Request $request)
+    public function store(StoreUserRequest $request)
     {
-        $data = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8',
-            'role' => ['required', new Enum(Role::class)],
-        ]);
+        $user = $this->userService->createUser($request->validated(), $request->user()->company_id);
 
-        $user = $this->userService->createUser($data, $request->user()->company_id);
-
-        return $this->successResponse($user, 201);
+        return (new UserResource($user))
+            ->response()
+            ->setStatusCode(201);
     }
 
-    public function update(Request $request, User $user)
+    public function update(UpdateUserRoleRequest $request, User $user): UserResource
     {
-        $data = $request->validate([
-            'role' => ['required', new Enum(Role::class)],
-        ]);
+        $updatedUser = $this->userService->updateUserRole($user, $request->validated()['role']);
 
-        $updatedUser = $this->userService->updateUserRole($user, $data['role']);
-
-        return $this->successResponse($updatedUser);
+        return new UserResource($updatedUser);
     }
 }

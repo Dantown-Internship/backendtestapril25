@@ -2,45 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RegisterRequest;
+use App\Http\Resources\UserResource;
 use App\Services\AuthService;
 use App\Traits\ApiResponseTrait;
-use Illuminate\Http\Request;
 
 class AuthController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $authService;
+    public function __construct(protected AuthService $authService) {}
 
-    public function __construct(AuthService $authService)
+    public function register(RegisterRequest $request)
     {
-        $this->authService = $authService;
-    }
-
-    public function register(Request $request)
-    {
-        $data = $request->validate([
-            'company_name' => 'required|string|max:255',
-            'company_email' => 'required|string|email|max:255|unique:companies,email',
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users,email',
-            'password' => 'required|string|min:8',
-        ]);
-
-        $result = $this->authService->registerCompanyAndAdmin($data);
+        $result = $this->authService->registerCompanyAndAdmin($request->validated());
 
         return $this->successMessage('Company and Admin registered successfully.', $result, 201);
     }
 
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $credentials = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
+        $result = $this->authService->login($request->validated());
+
+        return $this->successMessage('Logged in successfully.', [
+            'token' => $result['token'],
+            'user' => new UserResource($result['user']),
         ]);
-
-        $result = $this->authService->login($credentials);
-
-        return $this->successMessage('Logged in successfully.', $result);
     }
 }

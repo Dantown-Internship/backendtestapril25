@@ -10,23 +10,13 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/user', function (Request $request) {
-        return $request->user();
-    });
+    Route::get('/user', fn(Request $request) => $request->user());
 
-    // Expenses
     Route::get('/expenses', [ExpenseController::class, 'index']);
     Route::post('/expenses', [ExpenseController::class, 'store']);
-    
-    Route::middleware('role:Admin,Manager')->group(function () {
-        Route::put('/expenses/{expense}', [ExpenseController::class, 'update']);
-    });
-    
-    Route::middleware('role:Admin')->group(function () {
-        Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy']);
-    });
+    Route::put('/expenses/{expense}', [ExpenseController::class, 'update'])->middleware('role:Admin,Manager');
+    Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->middleware('role:Admin');
 
-    // Users
     Route::middleware('role:Admin')->group(function () {
         Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);
