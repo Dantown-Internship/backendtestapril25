@@ -2,40 +2,32 @@
 
 namespace App\Services;
 
+use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
 class UserService
 {
-    /**
-     * Retrieve paginated users.
-     */
     public function getUsers()
     {
         return User::paginate(15);
     }
 
-    /**
-     * Create a new user for a specific company.
-     */
-    public function createUser(array $data, $companyId)
+    public function createUser(array $data, int $companyId)
     {
         return User::create([
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
             'company_id' => $companyId,
-            'role' => $data['role'],
+            'role' => Role::from($data['role'])->value,
         ]);
     }
 
-    /**
-     * Update a user's role.
-     */
-    public function updateUserRole(User $user, $role)
+    public function updateUserRole(User $user, string $role)
     {
         $user->update([
-            'role' => $role,
+            'role' => Role::from($role)->value,
         ]);
 
         return $user;

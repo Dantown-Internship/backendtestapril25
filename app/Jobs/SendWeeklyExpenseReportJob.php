@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\Role;
 use App\Mail\WeeklyExpenseReportMail;
 use App\Models\Expense;
 use App\Models\User;
@@ -13,29 +14,23 @@ class SendWeeklyExpenseReportJob implements ShouldQueue
 {
     use Queueable;
 
-    /**
-     * Create a new job instance.
-     */
     public function __construct()
     {
         //
     }
 
-    /**
-     * Execute the job.
-     */
     public function handle(): void
     {
-        $admins = User::withoutGlobalScopes()->where('role', 'Admin')->get();
+        $admins = User::withoutGlobalScopes()
+            ->where('role', Role::Admin->value)
+            ->get();
 
         foreach ($admins as $admin) {
-            $companyId = $admin->company_id;
-            
             $expenses = Expense::withoutGlobalScopes()
-                ->where('company_id', $companyId)
+                ->where('company_id', $admin->company_id)
                 ->where('created_at', '>=', now()->subDays(7))
                 ->get();
-                
+
             Mail::to($admin->email)->send(new WeeklyExpenseReportMail($expenses));
         }
     }

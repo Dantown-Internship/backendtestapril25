@@ -3,46 +3,41 @@
 namespace App\Services;
 
 use App\Models\Expense;
+use Brick\Money\Money;
 use Illuminate\Support\Facades\Cache;
 
 class ExpenseService
 {
-    /**
-     * Retrieve paginated and cached expenses.
-     */
-    public function getExpenses($companyId, $search, $page)
+    public function getExpenses(int $companyId, string $search, int $page)
     {
         $cacheKey = "expenses_{$companyId}_page_{$page}_search_{$search}";
-        
+
         if (Cache::supportsTags()) {
-            return Cache::tags(["company_{$companyId}_expenses"])->remember($cacheKey, 600, function() use ($search) {
-                return $this->getExpensesQuery($search);
+            return Cache::tags(["company_{$companyId}_expenses"])->remember($cacheKey, 600, function () use ($search) {
+                return $this->buildExpensesQuery($search);
             });
         }
-        
-        return Cache::remember($cacheKey, 60, function() use ($search) {
-            return $this->getExpensesQuery($search);
+
+        return Cache::remember($cacheKey, 60, function () use ($search) {
+            return $this->buildExpensesQuery($search);
         });
     }
 
-    private function getExpensesQuery($search)
+    private function buildExpensesQuery(string $search)
     {
         $query = Expense::with('user');
-        
+
         if ($search) {
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
                   ->orWhere('category', 'like', "%{$search}%");
             });
         }
-        
+
         return $query->paginate(15);
     }
 
-    /**
-     * Create a new expense.
-     */
-    public function createExpense(array $data, $companyId, $userId)
+    public function createExpense(array $data, int $companyId, int $userId)
     {
         $expense = Expense::create([
             'company_id' => $companyId,
@@ -57,29 +52,23 @@ class ExpenseService
         return $expense;
     }
 
-    /**
-     * Update an existing expense.
-     */
-    public function updateExpense(Expense $expense, array $data, $companyId)
+    public function updateExpense(Expense $expense, array $data, int $companyId)
     {
         $expense->update($data);
 
         $this->clearCache($companyId);
 
-        return $expense;
+        return $expense->fresh();
     }
 
-    /**
-     * Delete an expense.
-     */
-    public function deleteExpense(Expense $expense, $companyId)
+    public function deleteExpense(Expense $expense, int $companyId)
     {
         $expense->delete();
-        
+
         $this->clearCache($companyId);
     }
 
-    private function clearCache($companyId)
+    private function clearCache(int $companyId)
     {
         if (Cache::supportsTags()) {
             Cache::tags(["company_{$companyId}_expenses"])->flush();

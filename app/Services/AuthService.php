@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Role;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
@@ -9,9 +10,6 @@ use Illuminate\Validation\ValidationException;
 
 class AuthService
 {
-    /**
-     * Register a new company and its admin user.
-     */
     public function registerCompanyAndAdmin(array $data)
     {
         $company = Company::create([
@@ -24,7 +22,7 @@ class AuthService
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
             'company_id' => $company->id,
-            'role' => 'Admin',
+            'role' => Role::Admin->value,
         ]);
 
         return [
@@ -32,9 +30,6 @@ class AuthService
         ];
     }
 
-    /**
-     * Authenticate a user and generate a token.
-     */
     public function login(array $credentials)
     {
         $user = User::withoutGlobalScopes()->where('email', $credentials['email'])->first();
