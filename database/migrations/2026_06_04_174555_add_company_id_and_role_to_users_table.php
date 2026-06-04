@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Role;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,7 +14,7 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             $table->foreignId('company_id')->nullable()->constrained('companies')->onDelete('cascade');
-            $table->enum('role', ['Admin', 'Manager', 'Employee'])->default('Employee');
+            $table->enum('role', Role::values())->default(Role::Employee->value);
         });
     }
 
