@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreignId('company_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->string('title');
-            $table->decimal('amount', 12, 2);
+            $table->unsignedBigInteger('amount');
             $table->string('category');
             $table->timestamps();
 

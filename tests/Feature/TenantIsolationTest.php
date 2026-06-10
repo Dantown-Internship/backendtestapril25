@@ -48,7 +48,7 @@ it('auto-fills company_id from the authenticated user on create', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
-    $expense = Expense::create(['user_id' => $user->id, 'title' => 'Taxi', 'amount' => 12.50, 'category' => 'Travel']);
+    $expense = Expense::create(['user_id' => $user->id, 'title' => 'Taxi', 'amount' => 1250, 'category' => 'Travel']);
 
     expect($expense->company_id)->toBe($user->company_id);
 });
