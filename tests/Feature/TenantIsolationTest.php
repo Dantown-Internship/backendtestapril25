@@ -1,13 +1,21 @@
 <?php
 
+use App\Enums\Role;
 use App\Models\Company;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\User;
 
 it('creates a company with users relationship', function () {
     $company = Company::factory()->create(['name' => 'Acme Inc', 'email' => 'ops@acme.test']);
 
-    // Note: asserts the relation is defined rather than querying it, because
-    // users.company_id is only added in Task 2 (querying would hit a missing column).
     expect($company->name)->toBe('Acme Inc')
-        ->and($company->users())->toBeInstanceOf(HasMany::class);
+        ->and($company->users)->toBeEmpty();
+});
+
+it('assigns users to a company with a role', function () {
+    $company = Company::factory()->create();
+    $user = User::factory()->create(['company_id' => $company->id, 'role' => Role::Manager]);
+
+    expect($user->company->is($company))->toBeTrue()
+        ->and($user->role)->toBe(Role::Manager)
+        ->and($company->fresh()->users)->toHaveCount(1);
 });
