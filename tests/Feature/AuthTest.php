@@ -14,7 +14,9 @@ it('registers a company with its admin user and returns a token', function () {
         'password_confirmation' => 'secret-pass-123',
     ]);
 
-    $response->assertCreated()->assertJsonStructure(['token', 'user' => ['id', 'name', 'email', 'role']]);
+    $response->assertCreated()
+        ->assertJsonStructure(['token', 'user' => ['id', 'name', 'email', 'role']])
+        ->assertJsonMissingPath('user.password');
 
     expect(Company::count())->toBe(1)
         ->and(User::first()->role)->toBe(Role::Admin)
@@ -26,7 +28,34 @@ it('logs a user in with valid credentials', function () {
 
     $this->postJson('/api/login', ['email' => $user->email, 'password' => 'secret-pass-123'])
         ->assertOk()
-        ->assertJsonStructure(['token', 'user']);
+        ->assertJsonStructure(['token', 'user'])
+        ->assertJsonMissingPath('user.password');
+});
+
+it('rejects duplicate user email on register', function () {
+    User::factory()->create(['email' => 'daniel@acme.test']);
+
+    $this->postJson('/api/register', [
+        'company_name' => 'Acme 2',
+        'company_email' => 'ops2@acme.test',
+        'name' => 'Daniel Odiachi',
+        'email' => 'daniel@acme.test',
+        'password' => 'secret-pass-123',
+        'password_confirmation' => 'secret-pass-123',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['email']);
+});
+
+it('rejects duplicate company email on register', function () {
+    Company::factory()->create(['email' => 'ops@acme.test']);
+
+    $this->postJson('/api/register', [
+        'company_name' => 'Acme 2',
+        'company_email' => 'ops@acme.test',
+        'name' => 'Daniel Odiachi',
+        'email' => 'daniel2@acme.test',
+        'password' => 'secret-pass-123',
+        'password_confirmation' => 'secret-pass-123',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['company_email']);
 });
 
 it('rejects invalid credentials', function () {
