@@ -131,6 +131,13 @@ return [
     |
     */
 
-    'serializable_classes' => false,
+    'serializable_classes' => [
+        \Illuminate\Pagination\LengthAwarePaginator::class,
+        \Illuminate\Database\Eloquent\Collection::class,
+        \App\Models\Expense::class,
+        \App\Models\User::class,
+        \App\Enums\Role::class,
+        \Illuminate\Support\Carbon::class,
+    ],
 
 ];

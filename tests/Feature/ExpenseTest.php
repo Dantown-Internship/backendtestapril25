@@ -145,3 +145,17 @@ it('caches the expense list and invalidates on write', function () {
 
     $this->getJson('/api/expenses')->assertOk()->assertJsonPath('meta.total', 2);
 });
+
+it('serves repeat reads from cache until invalidated', function () {
+    $user = employee();
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/expenses')->assertJsonPath('meta.total', 1); // populates cache
+
+    // Insert directly via model — no controller, no bump, version unchanged
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+
+    // Cached payload still served: stale total proves the hit
+    $this->getJson('/api/expenses')->assertJsonPath('meta.total', 1);
+});
