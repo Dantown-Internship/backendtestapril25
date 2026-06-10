@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Models\Company;
 use App\Models\Expense;
 use App\Models\User;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 it('creates a company with users relationship', function () {
@@ -51,4 +52,16 @@ it('auto-fills company_id from the authenticated user on create', function () {
     $expense = Expense::create(['user_id' => $user->id, 'title' => 'Taxi', 'amount' => 1250, 'category' => 'Travel']);
 
     expect($expense->company_id)->toBe($user->company_id);
+});
+
+it('auto-assigns a uuid on create for companies, users and expenses', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $expense = Expense::create(['user_id' => $user->id, 'title' => 'Taxi', 'amount' => 1250, 'category' => 'Travel']);
+
+    expect($user->company->uuid)->not->toBeNull()
+        ->and($user->uuid)->not->toBeNull()
+        ->and($expense->uuid)->not->toBeNull()
+        ->and(Str::isUuid($expense->uuid))->toBeTrue();
 });

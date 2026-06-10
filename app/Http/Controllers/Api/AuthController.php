@@ -12,7 +12,6 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -32,7 +31,7 @@ class AuthController extends Controller
             ]);
         });
 
-        return response()->json([
+        return $this->sendSuccessResponse('Registration successful', [
             'user' => new UserResource($user),
             'token' => $user->createToken('api')->plainTextToken,
         ], 201);
@@ -43,10 +42,10 @@ class AuthController extends Controller
         $user = User::where('email', $request->validated('email'))->first();
 
         if (! $user || ! Hash::check($request->validated('password'), $user->password)) {
-            throw ValidationException::withMessages(['email' => __('auth.failed')]);
+            return $this->sendErrorResponse('Invalid credentials', null, 422);
         }
 
-        return response()->json([
+        return $this->sendSuccessResponse('Login successful', [
             'user' => new UserResource($user),
             'token' => $user->createToken('api')->plainTextToken,
         ]);

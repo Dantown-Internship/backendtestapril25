@@ -15,7 +15,7 @@ class ExpenseResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'id' => $this->id,
+            'uuid' => $this->uuid,
             'title' => $this->title,
             'amount' => $this->amount,
             'category' => $this->category,

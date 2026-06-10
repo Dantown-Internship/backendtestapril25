@@ -21,8 +21,8 @@ it('lists only the company expenses, paginated', function () {
 
     $this->getJson('/api/expenses')
         ->assertOk()
-        ->assertJsonCount(15, 'data')
-        ->assertJsonPath('meta.total', 20);
+        ->assertJsonCount(15, 'data.expenses.data')
+        ->assertJsonPath('data.expenses.total', 20);
 });
 
 it('searches expenses by title and category', function () {
@@ -32,8 +32,8 @@ it('searches expenses by title and category', function () {
 
     Sanctum::actingAs($user);
 
-    $this->getJson('/api/expenses?search=Flight')->assertOk()->assertJsonCount(1, 'data');
-    $this->getJson('/api/expenses?search=Meals')->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson('/api/expenses?filter[search]=Flight')->assertOk()->assertJsonCount(1, 'data.expenses.data');
+    $this->getJson('/api/expenses?filter[search]=Meals')->assertOk()->assertJsonCount(1, 'data.expenses.data');
 });
 
 it('clamps per_page to a sane range', function () {
@@ -42,8 +42,8 @@ it('clamps per_page to a sane range', function () {
 
     Sanctum::actingAs($user);
 
-    $this->getJson('/api/expenses?per_page=0')->assertOk();
-    $this->getJson('/api/expenses?per_page=1')->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson('/api/expenses?perPage=0')->assertOk();
+    $this->getJson('/api/expenses?perPage=1')->assertOk()->assertJsonCount(1, 'data.expenses.data');
 });
 
 it('partially updates an expense leaving other fields intact', function () {
@@ -52,21 +52,24 @@ it('partially updates an expense leaving other fields intact', function () {
 
     Sanctum::actingAs($manager);
 
-    $this->patchJson("/api/expenses/{$expense->id}", ['amount' => 7500])
+    $this->patchJson("/api/expenses/{$expense->uuid}", ['amount' => 7500])
         ->assertOk()
-        ->assertJsonPath('data.amount', 7500)
-        ->assertJsonPath('data.title', 'Original')
-        ->assertJsonPath('data.category', 'Office');
+        ->assertJsonPath('data.expense.amount', 7500)
+        ->assertJsonPath('data.expense.title', 'Original')
+        ->assertJsonPath('data.expense.category', 'Office');
 });
 
 it('lets an employee create an expense for their company', function () {
     $user = employee();
     Sanctum::actingAs($user);
 
-    $this->postJson('/api/expenses', ['title' => 'Taxi', 'amount' => 1250, 'category' => 'Travel'])
+    $response = $this->postJson('/api/expenses', ['title' => 'Taxi', 'amount' => 1250, 'category' => 'Travel'])
         ->assertCreated()
-        ->assertJsonPath('data.title', 'Taxi')
-        ->assertJsonPath('data.amount', 1250);
+        ->assertJsonPath('data.expense.title', 'Taxi')
+        ->assertJsonPath('data.expense.amount', 1250)
+        ->assertJsonMissingPath('data.expense.id');
+
+    expect($response->json('data.expense.uuid'))->not->toBeNull();
 
     expect(Expense::withoutGlobalScope('company')->first()->company_id)->toBe($user->company_id);
 });
@@ -86,7 +89,7 @@ it('forbids employees from updating expenses', function () {
 
     Sanctum::actingAs($user);
 
-    $this->putJson("/api/expenses/{$expense->id}", ['title' => 'Hacked', 'amount' => 1, 'category' => 'Misc'])
+    $this->putJson("/api/expenses/{$expense->uuid}", ['title' => 'Hacked', 'amount' => 1, 'category' => 'Misc'])
         ->assertForbidden();
 });
 
@@ -96,11 +99,11 @@ it('lets managers update but not delete expenses', function () {
 
     Sanctum::actingAs($manager);
 
-    $this->putJson("/api/expenses/{$expense->id}", ['title' => 'Updated', 'amount' => 9900, 'category' => 'Office'])
+    $this->putJson("/api/expenses/{$expense->uuid}", ['title' => 'Updated', 'amount' => 9900, 'category' => 'Office'])
         ->assertOk()
-        ->assertJsonPath('data.title', 'Updated');
+        ->assertJsonPath('data.expense.title', 'Updated');
 
-    $this->deleteJson("/api/expenses/{$expense->id}")->assertForbidden();
+    $this->deleteJson("/api/expenses/{$expense->uuid}")->assertForbidden();
 });
 
 it('lets admins delete expenses', function () {
@@ -109,7 +112,7 @@ it('lets admins delete expenses', function () {
 
     Sanctum::actingAs($admin);
 
-    $this->deleteJson("/api/expenses/{$expense->id}")->assertNoContent();
+    $this->deleteJson("/api/expenses/{$expense->uuid}")->assertNoContent();
     expect(Expense::count())->toBe(0);
 });
 
@@ -119,8 +122,8 @@ it('returns 404 when accessing another company expense', function () {
 
     Sanctum::actingAs($admin);
 
-    $this->putJson("/api/expenses/{$foreign->id}", ['title' => 'X', 'amount' => 1, 'category' => 'X'])->assertNotFound();
-    $this->deleteJson("/api/expenses/{$foreign->id}")->assertNotFound();
+    $this->putJson("/api/expenses/{$foreign->uuid}", ['title' => 'X', 'amount' => 1, 'category' => 'X'])->assertNotFound();
+    $this->deleteJson("/api/expenses/{$foreign->uuid}")->assertNotFound();
 });
 
 it('rejects unauthenticated access', function () {
@@ -133,7 +136,7 @@ it('caches the expense list and invalidates on write', function () {
 
     Sanctum::actingAs($user);
 
-    $this->getJson('/api/expenses')->assertOk()->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/expenses')->assertOk()->assertJsonPath('data.expenses.total', 1);
 
     // A second identical request must be served from cache (same payload)
     expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(1);
@@ -143,7 +146,7 @@ it('caches the expense list and invalidates on write', function () {
 
     expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(2);
 
-    $this->getJson('/api/expenses')->assertOk()->assertJsonPath('meta.total', 2);
+    $this->getJson('/api/expenses')->assertOk()->assertJsonPath('data.expenses.total', 2);
 });
 
 it('serves repeat reads from cache until invalidated', function () {
@@ -151,11 +154,11 @@ it('serves repeat reads from cache until invalidated', function () {
     Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
     Sanctum::actingAs($user);
 
-    $this->getJson('/api/expenses')->assertJsonPath('meta.total', 1); // populates cache
+    $this->getJson('/api/expenses')->assertJsonPath('data.expenses.total', 1); // populates cache
 
     // Insert directly via model — no controller, no bump, version unchanged
     Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
 
     // Cached payload still served: stale total proves the hit
-    $this->getJson('/api/expenses')->assertJsonPath('meta.total', 1);
+    $this->getJson('/api/expenses')->assertJsonPath('data.expenses.total', 1);
 });

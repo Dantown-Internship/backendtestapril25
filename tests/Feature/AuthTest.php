@@ -15,8 +15,8 @@ it('registers a company with its admin user and returns a token', function () {
     ]);
 
     $response->assertCreated()
-        ->assertJsonStructure(['token', 'user' => ['id', 'name', 'email', 'role']])
-        ->assertJsonMissingPath('user.password');
+        ->assertJsonStructure(['status', 'message', 'data' => ['token', 'user' => ['uuid', 'name', 'email', 'role']]])
+        ->assertJsonMissingPath('data.user.password');
 
     expect(Company::count())->toBe(1)
         ->and(User::first()->role)->toBe(Role::Admin)
@@ -28,8 +28,8 @@ it('logs a user in with valid credentials', function () {
 
     $this->postJson('/api/login', ['email' => $user->email, 'password' => 'secret-pass-123'])
         ->assertOk()
-        ->assertJsonStructure(['token', 'user'])
-        ->assertJsonMissingPath('user.password');
+        ->assertJsonStructure(['status', 'message', 'data' => ['token', 'user']])
+        ->assertJsonMissingPath('data.user.password');
 });
 
 it('rejects duplicate user email on register', function () {
@@ -62,5 +62,6 @@ it('rejects invalid credentials', function () {
     $user = User::factory()->create(['password' => 'secret-pass-123']);
 
     $this->postJson('/api/login', ['email' => $user->email, 'password' => 'wrong'])
-        ->assertUnprocessable();
+        ->assertUnprocessable()
+        ->assertJsonPath('status', 'failed');
 });

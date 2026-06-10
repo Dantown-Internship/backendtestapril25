@@ -2,49 +2,48 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\DataTables\ExpenseDataTable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreExpenseRequest;
 use App\Http\Requests\UpdateExpenseRequest;
 use App\Http\Resources\ExpenseResource;
 use App\Models\Expense;
 use App\Support\ExpenseCache;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
 class ExpenseController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, ExpenseDataTable $dataTable): JsonResponse
     {
         Gate::authorize('viewAny', Expense::class);
 
         $filters = [
-            'search' => (string) $request->string('search'),
+            'filter' => (array) $request->input('filter', []),
             'page' => $request->integer('page', 1),
-            'per_page' => max(1, min($request->integer('per_page', 15), 100)),
+            'perPage' => max(1, min($request->integer('perPage', 15), 100)),
+            'sort' => (string) $request->input('sort', ''),
         ];
 
         $expenses = Cache::remember(
             ExpenseCache::listKey($request->user()->company_id, $filters),
             now()->addMinutes(5),
-            fn () => Expense::query()
-                ->with('user:id,name,email,role,company_id,created_at')
-                ->when($filters['search'] !== '', function ($query) use ($filters) {
-                    $query->where(fn ($q) => $q
-                        ->where('title', 'like', "%{$filters['search']}%")
-                        ->orWhere('category', 'like', "%{$filters['search']}%"));
-                })
-                ->latest()
-                ->paginate($filters['per_page'])
-                ->withQueryString()
+            fn () => $dataTable->paginate($request)
         );
 
-        return ExpenseResource::collection($expenses);
+        // Clone before transforming: the cached paginator must keep its
+        // untransformed Expense models (the array store holds the same
+        // instance; serialized stores rely on the model allowlist).
+        return $this->sendSuccessResponse('Expenses retrieved', $this->formatPaginateResponseData(
+            'expenses',
+            (clone $expenses)->setCollection(collect(ExpenseResource::collection($expenses->getCollection())->resolve()))
+        ));
     }
 
-    public function store(StoreExpenseRequest $request): ExpenseResource
+    public function store(StoreExpenseRequest $request): JsonResponse
     {
         Gate::authorize('create', Expense::class);
 
@@ -56,10 +55,12 @@ class ExpenseController extends Controller
         // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
         ExpenseCache::bump($expense->company_id);
 
-        return new ExpenseResource($expense->load('user'));
+        return $this->sendSuccessResponse('Expense created', [
+            'expense' => new ExpenseResource($expense->load('user')),
+        ], 201);
     }
 
-    public function update(UpdateExpenseRequest $request, Expense $expense): ExpenseResource
+    public function update(UpdateExpenseRequest $request, Expense $expense): JsonResponse
     {
         Gate::authorize('update', $expense);
 
@@ -68,7 +69,9 @@ class ExpenseController extends Controller
         // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
         ExpenseCache::bump($expense->company_id);
 
-        return new ExpenseResource($expense->load('user'));
+        return $this->sendSuccessResponse('Expense updated', [
+            'expense' => new ExpenseResource($expense->load('user')),
+        ]);
     }
 
     public function destroy(Expense $expense): Response
