@@ -2,7 +2,9 @@
 
 use App\Enums\Role;
 use App\Models\Company;
+use App\Models\Expense;
 use App\Models\User;
+use Laravel\Sanctum\Sanctum;
 
 it('creates a company with users relationship', function () {
     $company = Company::factory()->create(['name' => 'Acme Inc', 'email' => 'ops@acme.test']);
@@ -18,4 +20,26 @@ it('assigns users to a company with a role', function () {
     expect($user->company->is($company))->toBeTrue()
         ->and($user->role)->toBe(Role::Manager)
         ->and($company->fresh()->users)->toHaveCount(1);
+});
+
+it('scopes expense queries to the authenticated user company', function () {
+    $mine = User::factory()->create();
+    $other = User::factory()->create(); // different company via factory
+
+    Expense::factory()->create(['company_id' => $mine->company_id, 'user_id' => $mine->id, 'title' => 'Mine']);
+    Expense::factory()->create(['company_id' => $other->company_id, 'user_id' => $other->id, 'title' => 'Theirs']);
+
+    Sanctum::actingAs($mine);
+
+    expect(Expense::all())->toHaveCount(1)
+        ->and(Expense::first()->title)->toBe('Mine');
+});
+
+it('auto-fills company_id from the authenticated user on create', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $expense = Expense::create(['user_id' => $user->id, 'title' => 'Taxi', 'amount' => 12.50, 'category' => 'Travel']);
+
+    expect($expense->company_id)->toBe($user->company_id);
 });
