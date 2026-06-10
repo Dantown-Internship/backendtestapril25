@@ -3,6 +3,8 @@
 use App\Enums\Role;
 use App\Models\Expense;
 use App\Models\User;
+use App\Support\ExpenseCache;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 
 function employee(array $attrs = []): User
@@ -123,4 +125,23 @@ it('returns 404 when accessing another company expense', function () {
 
 it('rejects unauthenticated access', function () {
     $this->getJson('/api/expenses')->assertUnauthorized();
+});
+
+it('caches the expense list and invalidates on write', function () {
+    $user = employee();
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/expenses')->assertOk()->assertJsonPath('meta.total', 1);
+
+    // A second identical request must be served from cache (same payload)
+    expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(1);
+
+    // Creating an expense bumps the version → next read is fresh
+    $this->postJson('/api/expenses', ['title' => 'New', 'amount' => 500, 'category' => 'Misc'])->assertCreated();
+
+    expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(2);
+
+    $this->getJson('/api/expenses')->assertOk()->assertJsonPath('meta.total', 2);
 });

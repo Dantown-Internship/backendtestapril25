@@ -7,9 +7,11 @@ use App\Http\Requests\StoreExpenseRequest;
 use App\Http\Requests\UpdateExpenseRequest;
 use App\Http\Resources\ExpenseResource;
 use App\Models\Expense;
+use App\Support\ExpenseCache;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
 class ExpenseController extends Controller
@@ -18,17 +20,26 @@ class ExpenseController extends Controller
     {
         Gate::authorize('viewAny', Expense::class);
 
-        $expenses = Expense::query()
-            ->with('user:id,name,email,role,company_id,created_at')
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = $request->string('search');
-                $query->where(fn ($q) => $q
-                    ->where('title', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%"));
-            })
-            ->latest()
-            ->paginate(max(1, min($request->integer('per_page', 15), 100)))
-            ->withQueryString();
+        $filters = [
+            'search' => (string) $request->string('search'),
+            'page' => $request->integer('page', 1),
+            'per_page' => max(1, min($request->integer('per_page', 15), 100)),
+        ];
+
+        $expenses = Cache::remember(
+            ExpenseCache::listKey($request->user()->company_id, $filters),
+            now()->addMinutes(5),
+            fn () => Expense::query()
+                ->with('user:id,name,email,role,company_id,created_at')
+                ->when($filters['search'] !== '', function ($query) use ($filters) {
+                    $query->where(fn ($q) => $q
+                        ->where('title', 'like', "%{$filters['search']}%")
+                        ->orWhere('category', 'like', "%{$filters['search']}%"));
+                })
+                ->latest()
+                ->paginate($filters['per_page'])
+                ->withQueryString()
+        );
 
         return ExpenseResource::collection($expenses);
     }
@@ -42,6 +53,9 @@ class ExpenseController extends Controller
             'company_id' => $request->user()->company_id,
         ]);
 
+        // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
+        ExpenseCache::bump($expense->company_id);
+
         return new ExpenseResource($expense->load('user'));
     }
 
@@ -51,6 +65,9 @@ class ExpenseController extends Controller
 
         $expense->update($request->validated());
 
+        // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
+        ExpenseCache::bump($expense->company_id);
+
         return new ExpenseResource($expense->load('user'));
     }
 
@@ -59,6 +76,9 @@ class ExpenseController extends Controller
         Gate::authorize('delete', $expense);
 
         $expense->delete();
+
+        // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
+        ExpenseCache::bump($expense->company_id);
 
         return response()->noContent();
     }
