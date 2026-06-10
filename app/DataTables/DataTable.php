@@ -12,6 +12,8 @@ class DataTable
 {
     protected array $allowedFilters = [];
 
+    protected array $allowedSorts = [];
+
     protected array $relationships = [];
 
     protected ?string $defaultSort = null;
@@ -23,6 +25,13 @@ class DataTable
     public function setAllowedFilters(array $filters): static
     {
         $this->allowedFilters = $filters;
+
+        return $this;
+    }
+
+    public function setAllowedSorts(array $sorts): static
+    {
+        $this->allowedSorts = $sorts;
 
         return $this;
     }
@@ -45,15 +54,16 @@ class DataTable
     {
         $this->defaultSort ??= '-created_at';
 
-        return $this->createQuery()
+        return $this->createQuery($request)
             ->paginate(max(1, min($request->integer('perPage', $this->perPage), 100)))
             ->appends($request->except('page'));
     }
 
-    protected function createQuery(): QueryBuilder|Builder
+    protected function createQuery(Request $request): QueryBuilder|Builder
     {
-        $builder = QueryBuilder::for($this->query)
+        $builder = QueryBuilder::for($this->query, $request)
             ->defaultSort($this->defaultSort)
+            ->allowedSorts(...$this->allowedSorts)
             ->allowedFilters(...$this->allowedFilters);
 
         return count($this->relationships) ? $builder->with($this->relationships) : $builder;

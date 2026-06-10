@@ -46,6 +46,28 @@ it('clamps per_page to a sane range', function () {
     $this->getJson('/api/expenses?perPage=1')->assertOk()->assertJsonCount(1, 'data.expenses.data');
 });
 
+it('sorts expenses by an allowed column', function () {
+    $user = employee();
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id, 'amount' => 300]);
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id, 'amount' => 100]);
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id, 'amount' => 200]);
+
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/expenses?sort=amount')
+        ->assertOk()
+        ->assertJsonPath('data.expenses.data.0.amount', 100)
+        ->assertJsonPath('data.expenses.data.1.amount', 200)
+        ->assertJsonPath('data.expenses.data.2.amount', 300);
+});
+
+it('rejects sorting by a non-allowed column', function () {
+    $user = employee();
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/expenses?sort=hacker')->assertBadRequest();
+});
+
 it('partially updates an expense leaving other fields intact', function () {
     $manager = User::factory()->create(['role' => Role::Manager]);
     $expense = Expense::factory()->create(['company_id' => $manager->company_id, 'user_id' => $manager->id, 'title' => 'Original', 'amount' => 5000, 'category' => 'Office']);

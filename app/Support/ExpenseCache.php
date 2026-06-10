@@ -30,6 +30,8 @@ class ExpenseCache
 
     public static function bump(int $companyId): void
     {
+        self::version($companyId); // seed if missing
+
         Cache::increment(self::versionKey($companyId));
     }
 }

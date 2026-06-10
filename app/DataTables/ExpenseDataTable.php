@@ -21,6 +21,7 @@ class ExpenseDataTable extends DataTable
             AllowedFilter::callback('search', [$this, 'applySearchFilter']),
             AllowedFilter::exact('category'),
         ]);
+        $this->setAllowedSorts(['created_at', 'amount', 'title']);
         $this->setDefaultSort('-created_at');
 
         return parent::paginateResults($request);
