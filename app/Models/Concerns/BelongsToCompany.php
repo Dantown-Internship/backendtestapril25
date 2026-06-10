@@ -14,11 +14,14 @@ trait BelongsToCompany
         static::addGlobalScope('company', function (Builder $query) {
             if (auth()->check()) {
                 $query->where($query->getModel()->qualifyColumn('company_id'), auth()->user()->company_id);
+            } else {
+                // Fail closed: unauthenticated contexts must opt in via withoutGlobalScope('company').
+                $query->whereRaw('0 = 1');
             }
         });
 
         static::creating(function (Model $model) {
-            if (auth()->check() && empty($model->company_id)) {
+            if (auth()->check() && is_null($model->company_id)) {
                 $model->company_id = auth()->user()->company_id;
             }
         });

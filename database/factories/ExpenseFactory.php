@@ -20,7 +20,7 @@ class ExpenseFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
-            'company_id' => fn (array $attrs) => User::find($attrs['user_id'])->company_id,
+            'company_id' => fn (array $attrs) => User::findOrFail($attrs['user_id'])->company_id,
             'title' => fake()->sentence(3),
             'amount' => fake()->randomFloat(2, 5, 2000),
             'category' => fake()->randomElement(['Travel', 'Meals', 'Office', 'Software']),

@@ -32,7 +32,16 @@ it('scopes expense queries to the authenticated user company', function () {
     Sanctum::actingAs($mine);
 
     expect(Expense::all())->toHaveCount(1)
-        ->and(Expense::first()->title)->toBe('Mine');
+        ->and(Expense::first()->title)->toBe('Mine')
+        ->and(Expense::withoutGlobalScope('company')->count())->toBe(2);
+});
+
+it('returns no expenses when unauthenticated (fail-closed scope)', function () {
+    $user = User::factory()->create();
+    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+
+    expect(Expense::count())->toBe(0)
+        ->and(Expense::withoutGlobalScope('company')->count())->toBe(1);
 });
 
 it('auto-fills company_id from the authenticated user on create', function () {
