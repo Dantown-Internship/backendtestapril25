@@ -27,7 +27,7 @@ class ExpenseController extends Controller
                     ->orWhere('category', 'like', "%{$search}%"));
             })
             ->latest()
-            ->paginate(min($request->integer('per_page', 15), 100))
+            ->paginate(max(1, min($request->integer('per_page', 15), 100)))
             ->withQueryString();
 
         return ExpenseResource::collection($expenses);

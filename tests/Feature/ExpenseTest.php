@@ -34,6 +34,29 @@ it('searches expenses by title and category', function () {
     $this->getJson('/api/expenses?search=Meals')->assertOk()->assertJsonCount(1, 'data');
 });
 
+it('clamps per_page to a sane range', function () {
+    $user = employee();
+    Expense::factory()->count(2)->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/expenses?per_page=0')->assertOk();
+    $this->getJson('/api/expenses?per_page=1')->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('partially updates an expense leaving other fields intact', function () {
+    $manager = User::factory()->create(['role' => Role::Manager]);
+    $expense = Expense::factory()->create(['company_id' => $manager->company_id, 'user_id' => $manager->id, 'title' => 'Original', 'amount' => 5000, 'category' => 'Office']);
+
+    Sanctum::actingAs($manager);
+
+    $this->patchJson("/api/expenses/{$expense->id}", ['amount' => 7500])
+        ->assertOk()
+        ->assertJsonPath('data.amount', 7500)
+        ->assertJsonPath('data.title', 'Original')
+        ->assertJsonPath('data.category', 'Office');
+});
+
 it('lets an employee create an expense for their company', function () {
     $user = employee();
     Sanctum::actingAs($user);
