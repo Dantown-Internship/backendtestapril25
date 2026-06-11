@@ -20,6 +20,11 @@ class UserController extends Controller
 
         $users = $dataTable->paginate($request);
 
+        // resolve() maps the page items through UserResource (uuid-only) before
+        // formatPaginateResponseData() reads them — raw models would leak id and
+        // company_id. The clone mirrors ExpenseController, where mutating the
+        // paginator would poison the cached instance; harmless here (no cache)
+        // and keeps the pattern safe if user lists are ever cached.
         return $this->sendSuccessResponse('Users retrieved', $this->formatPaginateResponseData(
             'users',
             (clone $users)->setCollection(collect(UserResource::collection($users->getCollection())->resolve()))

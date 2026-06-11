@@ -38,6 +38,9 @@ class ExpenseController extends Controller
         // Clone before transforming: the cached paginator must keep its
         // untransformed Expense models (the array store holds the same
         // instance; serialized stores rely on the model allowlist).
+        // resolve() maps the page items through ExpenseResource (uuid-only)
+        // before formatPaginateResponseData() reads them — raw models would
+        // leak id and company_id.
         return $this->sendSuccessResponse('Expenses retrieved', $this->formatPaginateResponseData(
             'expenses',
             (clone $expenses)->setCollection(collect(ExpenseResource::collection($expenses->getCollection())->resolve()))
