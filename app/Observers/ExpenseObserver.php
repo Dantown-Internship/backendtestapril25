@@ -17,15 +17,17 @@ class ExpenseObserver
     {
         $changes = collect($expense->getChanges())->except(['updated_at']);
 
-        AuditLog::create([
-            'user_id' => auth()->id(),
-            'company_id' => $expense->company_id,
-            'action' => 'updated',
-            'changes' => [
-                'old' => collect($expense->getOriginal())->only($changes->keys())->all(),
-                'new' => $changes->all(),
-            ],
-        ]);
+        if ($changes->isNotEmpty()) {
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'company_id' => $expense->company_id,
+                'action' => 'updated',
+                'changes' => [
+                    'old' => collect($expense->getOriginal())->only($changes->keys())->all(),
+                    'new' => $changes->all(),
+                ],
+            ]);
+        }
 
         ExpenseCache::bump($expense->company_id);
     }

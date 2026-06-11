@@ -40,6 +40,23 @@ it('logs a snapshot when an expense is deleted', function () {
         ->and($log->changes['old']['title'])->toBe('Doomed');
 });
 
+it('bumps the cache version on update and delete through the observer', function () {
+    $admin = User::factory()->create(['role' => Role::Admin]);
+    $expense = Expense::factory()->create(['company_id' => $admin->company_id, 'user_id' => $admin->id]);
+
+    Sanctum::actingAs($admin);
+
+    $version = fn () => Cache::get(ExpenseCache::versionKey($admin->company_id));
+
+    expect($version())->toBe(2); // factory create fired the observer: bump seeded 1, then incremented
+
+    $this->putJson("/api/expenses/{$expense->uuid}", ['title' => 'Changed'])->assertOk();
+    expect($version())->toBe(3);
+
+    $this->deleteJson("/api/expenses/{$expense->uuid}")->assertNoContent();
+    expect($version())->toBe(4);
+});
+
 it('still invalidates the expense cache through the observer', function () {
     $admin = User::factory()->create(['role' => Role::Admin]);
     Sanctum::actingAs($admin);

@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class ExpenseController extends Controller
@@ -61,7 +62,8 @@ class ExpenseController extends Controller
     {
         Gate::authorize('update', $expense);
 
-        $expense->update($request->validated());
+        // Atomic with the observer's audit-log insert: a failed audit write rolls back the update.
+        DB::transaction(fn () => $expense->update($request->validated()));
 
         return $this->sendSuccessResponse('Expense updated', [
             'expense' => new ExpenseResource($expense->load('user')),
@@ -72,7 +74,8 @@ class ExpenseController extends Controller
     {
         Gate::authorize('delete', $expense);
 
-        $expense->delete();
+        // Atomic with the observer's audit-log insert: a failed audit write rolls back the delete.
+        DB::transaction(fn () => $expense->delete());
 
         return response()->noContent();
     }
