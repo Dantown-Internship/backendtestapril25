@@ -54,11 +54,12 @@ it('attaches an xlsx report when the company has expenses', function () {
 it('sends no attachment when the company has no expenses', function () {
     Mail::fake();
 
-    User::factory()->create(['role' => Role::Admin]);
+    $admin = User::factory()->create(['role' => Role::Admin]);
 
     (new SendWeeklyExpenseReports)->handle();
 
     Mail::assertSent(WeeklyExpenseReport::class, fn ($mail) => $mail->reportPath === null);
+    Mail::assertSent(WeeklyExpenseReport::class, fn ($mail) => $mail->hasTo($admin->email));
 });
 
 it('is registered on the scheduler', function () {

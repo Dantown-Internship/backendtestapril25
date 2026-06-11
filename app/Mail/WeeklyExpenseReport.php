@@ -3,13 +3,13 @@
 namespace App\Mail;
 
 use App\Models\Company;
+use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Carbon;
 
 class WeeklyExpenseReport extends Mailable
 {
@@ -19,7 +19,7 @@ class WeeklyExpenseReport extends Mailable
         public Company $company,
         public int $expenseCount,
         public int $totalAmount,
-        public Carbon $since,
+        public CarbonInterface $since,
         public ?string $reportPath = null,
     ) {}
 

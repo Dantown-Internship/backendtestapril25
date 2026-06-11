@@ -6,9 +6,9 @@ use App\Enums\Role;
 use App\Mail\WeeklyExpenseReport;
 use App\Models\Company;
 use App\Models\Expense;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Rap2hpoutre\FastExcel\FastExcel;
@@ -16,6 +16,13 @@ use Rap2hpoutre\FastExcel\FastExcel;
 class SendWeeklyExpenseReports implements ShouldQueue
 {
     use Queueable;
+
+    /**
+     * Single attempt: a retry after a mid-loop mail failure would re-email
+     * admins who already received the report. Accept "no report this week
+     * on total failure" over duplicate emails.
+     */
+    public int $tries = 1;
 
     private const CHUNK_SIZE = 1000;
 
@@ -27,11 +34,15 @@ class SendWeeklyExpenseReports implements ShouldQueue
             ->with(['users' => fn ($q) => $q->where('role', Role::Admin)])
             ->lazyById(100)
             ->each(function (Company $company) use ($since) {
-                $this->reportCompany($company, $since);
+                try {
+                    $this->reportCompany($company, $since);
+                } catch (\Throwable $e) {
+                    report($e); // one tenant's failure must not starve the rest
+                }
             });
     }
 
-    private function reportCompany(Company $company, Carbon $since): void
+    private function reportCompany(Company $company, CarbonInterface $since): void
     {
         if ($company->users->isEmpty()) {
             return;
@@ -59,7 +70,7 @@ class SendWeeklyExpenseReports implements ShouldQueue
         }
     }
 
-    private function generateReport(Company $company, Carbon $since, int $total): string
+    private function generateReport(Company $company, CarbonInterface $since, int $total): string
     {
         $pages = (int) ceil($total / self::CHUNK_SIZE);
         $index = 0;
@@ -86,21 +97,24 @@ class SendWeeklyExpenseReports implements ShouldQueue
         $tempFile = tmpfile();
         $tempPath = stream_get_meta_data($tempFile)['uri'];
 
-        (new FastExcel($generator()))->export($tempPath, function (array $row) {
-            [$expense, $index] = $row;
+        try {
+            (new FastExcel($generator()))->export($tempPath, function (array $row) {
+                [$expense, $index] = $row;
 
-            return [
-                'S/N' => $index,
-                'Title' => $expense->title,
-                'Category' => $expense->category,
-                'Amount' => number_format($expense->amount / 100, 2),
-                'Submitted By' => $expense->user?->name ?? 'N/A',
-                'Date' => $expense->created_at?->format('d-m-Y H:i') ?? '',
-            ];
-        });
+                return [
+                    'S/N' => $index,
+                    'Title' => $expense->title,
+                    'Category' => $expense->category,
+                    'Amount' => number_format($expense->amount / 100, 2),
+                    'Submitted By' => $expense->user?->name ?? 'N/A',
+                    'Date' => $expense->created_at?->format('d-m-Y H:i') ?? '',
+                ];
+            });
 
-        $contents = file_get_contents($tempPath);
-        fclose($tempFile);
+            $contents = file_get_contents($tempPath);
+        } finally {
+            fclose($tempFile);
+        }
 
         $fileName = sprintf('weekly-reports/expenses-%d-%d.xlsx', $company->id, now()->timestamp);
         Storage::put($fileName, $contents);
