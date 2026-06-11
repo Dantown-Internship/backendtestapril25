@@ -1,5 +1,11 @@
 <?php
 
+use App\Enums\Role;
+use App\Models\Expense;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 return [
@@ -132,12 +138,12 @@ return [
     */
 
     'serializable_classes' => [
-        \Illuminate\Pagination\LengthAwarePaginator::class,
-        \Illuminate\Database\Eloquent\Collection::class,
-        \App\Models\Expense::class,
-        \App\Models\User::class,
-        \App\Enums\Role::class,
-        \Illuminate\Support\Carbon::class,
+        LengthAwarePaginator::class,
+        Collection::class,
+        Expense::class,
+        User::class,
+        Role::class,
+        Carbon::class,
     ],
 
 ];
