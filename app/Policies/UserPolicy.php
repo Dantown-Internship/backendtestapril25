@@ -18,6 +18,8 @@ class UserPolicy
 
     public function update(User $user, User $target): bool
     {
-        return $user->isAdmin() && $user->company_id === $target->company_id;
+        return $user->isAdmin()
+            && $user->company_id === $target->company_id
+            && ! $user->is($target);
     }
 }

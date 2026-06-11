@@ -65,6 +65,29 @@ it('lets admins update a user role', function () {
         ->assertJsonPath('data.user.role', 'Manager');
 });
 
+it('forbids an admin from changing their own role', function () {
+    $admin = User::factory()->create(['role' => Role::Admin]);
+
+    Sanctum::actingAs($admin);
+
+    $this->putJson("/api/users/{$admin->uuid}", ['role' => 'Employee'])->assertForbidden();
+
+    expect($admin->fresh()->role)->toBe(Role::Admin);
+});
+
+it('filters users by exact role', function () {
+    $admin = User::factory()->create(['role' => Role::Admin]);
+    User::factory()->create(['company_id' => $admin->company_id, 'role' => Role::Manager]);
+    User::factory()->create(['company_id' => $admin->company_id, 'role' => Role::Employee]);
+
+    Sanctum::actingAs($admin);
+
+    $this->getJson('/api/users?filter[role]=Manager')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.users.data')
+        ->assertJsonPath('data.users.data.0.role', 'Manager');
+});
+
 it('returns 404 when an admin targets a user from another company', function () {
     $admin = User::factory()->create(['role' => Role::Admin]);
     $foreign = User::factory()->create();
