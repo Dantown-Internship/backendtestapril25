@@ -74,7 +74,7 @@ php artisan schedule:work  # runs the scheduler (weekly report dispatches Monday
 php artisan test
 ```
 
-Zero setup required — the test suite (46 Pest tests) runs against an in-memory SQLite database configured in `phpunit.xml`.
+Zero setup required — the test suite (47 Pest tests) runs against an in-memory SQLite database configured in `phpunit.xml`.
 
 ## API Reference
 
