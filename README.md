@@ -1,58 +1,204 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Multi-Tenant Expense Management API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A multi-tenant SaaS expense management API built with Laravel and Sanctum for the Dantown backend assessment. Multiple companies share a single database with strictly isolated data: every tenant-owned query is constrained by a fail-closed global scope, role-based access control governs every endpoint, expense writes are audit-logged atomically, list queries are cached with version-key invalidation, and a queued weekly job emails each company's admins an xlsx expense report. The original assessment brief is in the [`readme`](readme) file.
 
-## About Laravel
+## Requirements
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.4+ (composer constraint allows 8.3)
+- Composer
+- MySQL (or PostgreSQL/SQLite — anything Laravel supports)
+- Redis — optional; the database driver is used for cache and queue by default
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Setup
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone <repository-url> && cd backendtestapril25
+composer install
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Configure the database and driver settings in `.env`:
 
-## Contributing
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=expense_management
+DB_USERNAME=root
+DB_PASSWORD=
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+```
 
-## Code of Conduct
+Create the database, then migrate:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+mysql -u root -e "CREATE DATABASE expense_management"
+php artisan migrate
+```
 
-## Security Vulnerabilities
+To use Redis instead of the database drivers (recommended in production), set `CACHE_STORE=redis` and `QUEUE_CONNECTION=redis` — no code changes are required.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Running
 
-## License
+```bash
+php artisan serve          # API at http://localhost:8000
+php artisan queue:work     # processes queued jobs (weekly report emails)
+php artisan schedule:work  # runs the scheduler (weekly report dispatches Mondays 08:00)
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Testing
+
+```bash
+php artisan test
+```
+
+Zero setup required — the test suite (48 Pest tests) runs against an in-memory SQLite database configured in `phpunit.xml`.
+
+## API Reference
+
+All endpoints are JSON. Authenticated endpoints require `Authorization: Bearer <token>`.
+
+| Method | Path                   | Access                           |
+| ------ | ---------------------- | -------------------------------- |
+| POST   | `/api/register`        | Public — creates company + Admin |
+| POST   | `/api/login`           | Public                           |
+| GET    | `/api/expenses`        | Admin, Manager, Employee         |
+| POST   | `/api/expenses`        | Admin, Manager, Employee         |
+| PUT    | `/api/expenses/{uuid}` | Admin, Manager                   |
+| DELETE | `/api/expenses/{uuid}` | Admin                            |
+| GET    | `/api/users`           | Admin                            |
+| POST   | `/api/users`           | Admin                            |
+| PUT    | `/api/users/{uuid}`    | Admin (cannot change own role)   |
+
+### Identifiers
+
+Auto-increment integer ids are never exposed. Every resource is identified and route-bound by `uuid` exclusively.
+
+### Amounts
+
+Amounts are stored and transferred as **integer minor units** (e.g. `125000` = 1,250.00). Validation: integer, minimum 1. This avoids floating-point rounding errors.
+
+### Response envelope
+
+Every endpoint responds with a consistent envelope:
+
+```json
+{
+    "status": "success",
+    "message": "Expense created",
+    "data": { "expense": { "...": "..." } },
+    "errors": null
+}
+```
+
+Errors use the same shape with `status: "failed"`:
+
+```json
+{
+    "status": "failed",
+    "message": "Invalid credentials",
+    "data": null,
+    "errors": null
+}
+```
+
+Validation failures return Laravel's standard `422` response (`{"message": "...", "errors": {...}}`). `DELETE /api/expenses/{uuid}` returns `204 No Content`.
+
+### Examples
+
+Register (bootstraps a company and its first Admin, atomically):
+
+```bash
+curl -X POST http://localhost:8000/api/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "company_name": "Acme Inc",
+    "company_email": "ops@acme.test",
+    "name": "Jane Admin",
+    "email": "jane@acme.test",
+    "password": "password123",
+    "password_confirmation": "password123"
+  }'
+```
+
+Returns `201` with `data.user` and `data.token` (Sanctum bearer token).
+
+Login:
+
+```bash
+curl -X POST http://localhost:8000/api/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "jane@acme.test", "password": "password123"}'
+```
+
+Create an expense (`amount` in minor units — 1,250.00 below):
+
+```bash
+curl -X POST http://localhost:8000/api/expenses \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Team lunch", "amount": 125000, "category": "Meals"}'
+```
+
+List expenses with search, exact-category filter, sorting and pagination:
+
+```bash
+curl -G http://localhost:8000/api/expenses \
+  -H "Authorization: Bearer <token>" \
+  --data-urlencode "filter[search]=lunch" \
+  --data-urlencode "filter[category]=Meals" \
+  --data-urlencode "sort=-amount" \
+  --data-urlencode "perPage=25" \
+  --data-urlencode "page=1"
+```
+
+- `filter[search]` matches title or category (`/api/users`: name or email)
+- `filter[category]` exact match (`/api/users`: `filter[role]`)
+- `sort` one of `created_at`, `amount`, `title` (`/api/users`: `created_at`, `name`); prefix `-` for descending; default `-created_at`
+- `perPage` 1–100 (default 15), `page` for pagination
+
+The list response is paginated under `data.expenses` (or `data.users`): `{data, current_page, per_page, last_page, total, from, to, prev_page_url, next_page_url}`.
+
+Change a user's role (Admin only):
+
+```bash
+curl -X PUT http://localhost:8000/api/users/<uuid> \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"role": "Manager"}'
+```
+
+## Role Permission Matrix
+
+| Action               | Admin         | Manager | Employee |
+| -------------------- | ------------- | ------- | -------- |
+| List expenses        | Yes           | Yes     | Yes      |
+| Create expense       | Yes           | Yes     | Yes      |
+| Update expense       | Yes           | Yes     | No       |
+| Delete expense       | Yes           | No      | No       |
+| List/search users    | Yes           | No      | No       |
+| Add user to company  | Yes           | No      | No       |
+| Change a user's role | Yes (not own) | No      | No       |
+
+Authorization is enforced through policies (`ExpensePolicy`, `UserPolicy`). Cross-tenant resources return `404`, never `403` — the existence of another company's data is never leaked.
+
+## Architecture Notes
+
+- **Tenancy (fail-closed).** Single database; tenant-owned models use the `BelongsToCompany` trait, which adds a `company` global scope. Authenticated queries are constrained to the user's `company_id`; unauthenticated contexts get **zero rows** (`0 = 1`) rather than all rows — background jobs and console code must explicitly opt in via `withoutGlobalScope('company')`. `company_id` is auto-filled on create, so a client can never write into another tenant.
+- **Caching with version-key invalidation.** Expense lists are cached for 5 minutes per company per filter-set (`App\Support\ExpenseCache`). Each company has a version counter embedded in every list key; `ExpenseObserver` bumps it on every create/update/delete, instantly orphaning all stale entries. No tag support needed, so it works on any driver — `database` locally, Redis via `CACHE_STORE=redis`. `config/cache.php` carries a `serializable_classes` allowlist for safely caching paginated Eloquent results.
+- **Audit logging.** `ExpenseObserver` writes an `audit_logs` row (action, old/new values, `user_id`, `company_id`) on every expense update and delete. The controller wraps the write in `DB::transaction`, so a failed audit insert rolls back the expense write — the log can never silently diverge from the data.
+- **Weekly reports (constant memory).** The scheduler dispatches the queued `SendWeeklyExpenseReports` job Mondays at 08:00. It streams companies with `lazyById`, and per company builds an xlsx via a closure **generator** feeding `rap2hpoutre/fast-excel` — paged chunks with constrained `select`s and eager-loaded users, so memory stays flat and there are no N+1 queries regardless of expense volume. Each company admin receives a markdown summary email with the report attached (no attachment when there are no expenses); the file is deleted after sending. Failures are isolated per company, and `tries = 1` prevents a retry from re-emailing admins who already received their report.
+- **DataTable filtering.** A small `DataTable` abstraction over `spatie/laravel-query-builder` gives both list endpoints uniform `filter[...]`/`sort`/`perPage` handling with whitelisted filters and sorts, clamped page sizes, and eager-loaded relations.
+- **Consistent responses.** The `ApiResponse` trait produces the `{status, message, data, errors}` envelope everywhere; `FormRequest` validation and policy checks keep controllers thin.
+
+## Assumptions
+
+- **"`POST /api/register` → Admin only".** Registration is the tenant bootstrap: it *creates* a new company together with its first **Admin** user (atomically) and cannot produce any other role. Adding further users to an existing company is the separate, Admin-only `POST /api/users`. Requiring an authenticated admin to register would make it impossible to ever create the first tenant.
+- **Cross-tenant access returns 404.** A request targeting another company's resource is answered with `404 Not Found` rather than `403`, so the API never confirms that the resource exists.
+- **Amounts are integer minor units.** The brief does not specify a money format; integers (e.g. `125000` = 1,250.00) were chosen to avoid floating-point precision issues. Clients format for display.
+- **Redis is optional.** The brief recommends Redis; locally the `database` driver backs both cache and queue so the project runs with zero extra infrastructure. The cache invalidation strategy is driver-agnostic, so production switches to Redis purely via environment variables.
+- **Admins cannot change their own role** — prevents a company from accidentally locking itself out of its last admin account.
+- **Framework version.** Built on Laravel 13 with PHP 8.4, satisfying the brief's "Laravel 10+" requirement.
