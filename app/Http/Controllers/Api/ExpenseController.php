@@ -52,9 +52,6 @@ class ExpenseController extends Controller
             'company_id' => $request->user()->company_id,
         ]);
 
-        // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
-        ExpenseCache::bump($expense->company_id);
-
         return $this->sendSuccessResponse('Expense created', [
             'expense' => new ExpenseResource($expense->load('user')),
         ], 201);
@@ -66,9 +63,6 @@ class ExpenseController extends Controller
 
         $expense->update($request->validated());
 
-        // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
-        ExpenseCache::bump($expense->company_id);
-
         return $this->sendSuccessResponse('Expense updated', [
             'expense' => new ExpenseResource($expense->load('user')),
         ]);
@@ -79,9 +73,6 @@ class ExpenseController extends Controller
         Gate::authorize('delete', $expense);
 
         $expense->delete();
-
-        // Temporary inline invalidation — Task 7 moves this into ExpenseObserver.
-        ExpenseCache::bump($expense->company_id);
 
         return response()->noContent();
     }

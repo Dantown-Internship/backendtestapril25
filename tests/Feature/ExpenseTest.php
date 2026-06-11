@@ -5,6 +5,7 @@ use App\Models\Expense;
 use App\Models\User;
 use App\Support\ExpenseCache;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 function employee(array $attrs = []): User
@@ -160,13 +161,13 @@ it('caches the expense list and invalidates on write', function () {
 
     $this->getJson('/api/expenses')->assertOk()->assertJsonPath('data.expenses.total', 1);
 
-    // A second identical request must be served from cache (same payload)
-    expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(1);
+    // The factory create above already bumped the version via the observer (seed 1 → 2)
+    expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(2);
 
     // Creating an expense bumps the version → next read is fresh
     $this->postJson('/api/expenses', ['title' => 'New', 'amount' => 500, 'category' => 'Misc'])->assertCreated();
 
-    expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(2);
+    expect(Cache::get(ExpenseCache::versionKey($user->company_id)))->toBe(3);
 
     $this->getJson('/api/expenses')->assertOk()->assertJsonPath('data.expenses.total', 2);
 });
@@ -178,8 +179,17 @@ it('serves repeat reads from cache until invalidated', function () {
 
     $this->getJson('/api/expenses')->assertJsonPath('data.expenses.total', 1); // populates cache
 
-    // Insert directly via model — no controller, no bump, version unchanged
-    Expense::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+    // Insert via the query builder — bypasses model events, so no bump, version unchanged
+    Expense::query()->insert([
+        'uuid' => (string) Str::uuid(),
+        'company_id' => $user->company_id,
+        'user_id' => $user->id,
+        'title' => 'Stealth insert',
+        'amount' => 100,
+        'category' => 'Misc',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
 
     // Cached payload still served: stale total proves the hit
     $this->getJson('/api/expenses')->assertJsonPath('data.expenses.total', 1);
