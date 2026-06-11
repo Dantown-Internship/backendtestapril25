@@ -65,3 +65,9 @@ it('rejects invalid credentials', function () {
         ->assertUnprocessable()
         ->assertJsonPath('status', 'failed');
 });
+
+it('returns a json 401 for unauthenticated requests even without an Accept header', function () {
+    // Plain browser-style request (no Accept: application/json): the guest
+    // redirect must not fire — there is no login route in an API-only app.
+    $this->get('/api/expenses')->assertUnauthorized();
+});
