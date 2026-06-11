@@ -41,6 +41,25 @@ php artisan migrate
 
 To use Redis instead of the database drivers (recommended in production), set `CACHE_STORE=redis` and `QUEUE_CONNECTION=redis` — no code changes are required.
 
+## Demo data
+
+Seed two demo companies with known credentials and a realistic spread of expenses:
+
+```bash
+php artisan migrate:fresh --seed
+```
+
+| Email                 | Role     | Company    | Password   |
+| --------------------- | -------- | ---------- | ---------- |
+| `admin@acme.test`     | Admin    | Acme Inc   | `password` |
+| `manager@acme.test`   | Manager  | Acme Inc   | `password` |
+| `employee@acme.test`  | Employee | Acme Inc   | `password` |
+| `admin@globex.test`   | Admin    | Globex Ltd | `password` |
+| `manager@globex.test` | Manager  | Globex Ltd | `password` |
+| `employee@globex.test`| Employee | Globex Ltd | `password` |
+
+Logging in as the two different admins demonstrates tenant isolation — each sees only their own company's expenses and users — and the mix of recent and >2-week-old expense dates makes the weekly report's last-week filter meaningful.
+
 ## Running
 
 ```bash
