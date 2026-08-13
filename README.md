@@ -46,6 +46,10 @@ Authenticated:
 
 - `GET /api/user`
 - `POST /api/logout`
+- `GET /api/expenses` (paginated; accepts `search`, `page`, and `per_page`)
+- `POST /api/expenses`
+- `PUT /api/expenses/{id}` (Admin and Manager only)
+- `DELETE /api/expenses/{id}` (Admin only)
 
 Admin only:
 
@@ -54,6 +58,8 @@ Admin only:
 - `PUT /api/users/{id}`
 
 All user-management queries are scoped to the authenticated Admin's company. Cross-tenant identifiers return `404` and request data cannot choose or change `company_id`.
+
+Expense queries are also scoped before resource authorization. Expense creation always uses the authenticated user's ID and company ID; supplied ownership fields are rejected. Updates and deletions write append-only audit snapshots in the same database transaction as the expense mutation.
 
 ## Registration Assumption
 
@@ -73,8 +79,6 @@ The sole Admin of a company cannot be demoted. Another Admin must be created fir
 
 ## Remaining Work
 
-- Expense endpoints, policies, search, and pagination
-- Transactional expense audit logging
 - Tenant-safe expense query caching
 - Queued and scheduled weekly Admin reports
 - Final operational and API request documentation
