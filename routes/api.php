@@ -7,7 +7,6 @@ use App\Models\Expense;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -32,6 +31,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('/expenses/{tenantExpense}', [ExpenseController::class, 'destroy']);
 
     Route::middleware('role:Admin')->group(function (): void {
+        Route::post('/register', [AuthController::class, 'register']);
         Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);
         Route::put('/users/{tenantUser}', [UserController::class, 'update']);

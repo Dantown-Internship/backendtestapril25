@@ -3,56 +3,94 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
-use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_bootstraps_a_company_admin_and_token(): void
-    {
-        $response = $this->postJson('/api/register', [
-            'company_name' => 'Acme Limited',
-            'company_email' => 'accounts@acme.test',
-            'name' => 'Ada Admin',
-            'email' => 'ada@acme.test',
-            'password' => 'StrongPass123!',
-            'password_confirmation' => 'StrongPass123!',
-            'device_name' => 'test-suite',
-        ]);
-
-        $response
-            ->assertCreated()
-            ->assertJsonPath('data.role', UserRole::Admin->value)
-            ->assertJsonPath('data.company.name', 'Acme Limited')
-            ->assertJsonStructure(['data' => ['id', 'name', 'email', 'role', 'company'], 'token']);
-
-        $company = Company::query()->sole();
-        $user = User::query()->sole();
-
-        $this->assertSame($company->id, $user->company_id);
-        $this->assertSame(UserRole::Admin, $user->role);
-        $this->assertTrue(Hash::check('StrongPass123!', $user->password));
-        $this->assertDatabaseCount('personal_access_tokens', 1);
-    }
-
-    public function test_registration_validation_does_not_create_partial_tenant_data(): void
+    public function test_registration_requires_authentication(): void
     {
         $this->postJson('/api/register', [
-            'company_name' => 'Acme Limited',
-            'company_email' => 'not-an-email',
-            'name' => 'Ada Admin',
-            'email' => 'ada@acme.test',
+            'name' => 'New Employee',
+            'email' => 'employee@example.test',
             'password' => 'StrongPass123!',
-            'password_confirmation' => 'different',
-        ])->assertUnprocessable();
+            'password_confirmation' => 'StrongPass123!',
+            'role' => UserRole::Employee->value,
+        ])->assertUnauthorized();
 
-        $this->assertDatabaseCount('companies', 0);
         $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_only_admins_can_register_users(): void
+    {
+        foreach ([UserRole::Manager, UserRole::Employee] as $role) {
+            $actor = User::factory()->create(['role' => $role]);
+            Sanctum::actingAs($actor);
+
+            $this->postJson('/api/register', [
+                'name' => 'New Employee',
+                'email' => fake()->unique()->safeEmail(),
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
+                'role' => UserRole::Employee->value,
+            ])->assertForbidden();
+
+            $this->app['auth']->forgetGuards();
+        }
+    }
+
+    public function test_admin_can_register_managers_and_employees_only_in_their_company(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Sanctum::actingAs($admin);
+
+        foreach ([UserRole::Manager, UserRole::Employee] as $role) {
+            $email = strtolower($role->value).'@example.test';
+            $response = $this->postJson('/api/register', [
+                'name' => "New {$role->value}",
+                'email' => $email,
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
+                'role' => $role->value,
+            ])
+                ->assertCreated()
+                ->assertJsonPath('data.company.id', $admin->company_id)
+                ->assertJsonPath('data.role', $role->value)
+                ->assertJsonMissingPath('token');
+
+            $user = User::query()->findOrFail($response->json('data.id'));
+
+            $this->assertSame($admin->company_id, $user->company_id);
+            $this->assertTrue(Hash::check('StrongPass123!', $user->password));
+        }
+
+        $this->assertDatabaseCount('companies', 1);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_registration_rejects_admin_role_and_forged_company_id(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $otherCompanyId = User::factory()->create()->company_id;
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/register', [
+            'company_id' => $otherCompanyId,
+            'name' => 'Forged Admin',
+            'email' => 'forged@example.test',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+            'role' => UserRole::Admin->value,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['company_id', 'role']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'forged@example.test']);
     }
 
     public function test_user_can_login_access_their_profile_and_logout(): void
