@@ -1,5 +1,4 @@
 *.log
-/AGENTS.md
 .DS_Store
 .env
 .env.backup
