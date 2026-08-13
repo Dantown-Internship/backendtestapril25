@@ -4,10 +4,13 @@ namespace App\Actions\Expenses;
 
 use App\Models\Expense;
 use App\Models\User;
+use App\Services\ExpenseListCache;
 use Illuminate\Support\Facades\DB;
 
 class DeleteExpense
 {
+    public function __construct(private readonly ExpenseListCache $cache) {}
+
     public function handle(User $actor, Expense $expense): void
     {
         DB::transaction(function () use ($actor, $expense): void {
@@ -26,6 +29,8 @@ class DeleteExpense
             ]);
 
             $lockedExpense->delete();
+
+            DB::afterCommit(fn () => $this->cache->invalidateCompany($lockedExpense->company_id));
         });
     }
 

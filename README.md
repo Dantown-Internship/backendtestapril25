@@ -61,6 +61,22 @@ All user-management queries are scoped to the authenticated Admin's company. Cro
 
 Expense queries are also scoped before resource authorization. Expense creation always uses the authenticated user's ID and company ID; supplied ownership fields are rejected. Updates and deletions write append-only audit snapshots in the same database transaction as the expense mutation.
 
+## Expense List Cache
+
+Expense lists are cached as plain response arrays. Every key includes the company ID, company cache generation, normalized search, page, page size, and stable sort. Successful expense creation, update, or deletion increments only that company's generation after the database write completes, making all older list variants unreachable without flushing another tenant's cache.
+
+The database cache driver works locally. Redis is recommended in production:
+
+```env
+CACHE_STORE=redis
+REDIS_CLIENT=phpredis
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+EXPENSE_LIST_CACHE_TTL_MINUTES=5
+```
+
+Install/enable the PHP Redis extension and run a Redis server before selecting this store. Tests continue to use Laravel's in-memory `array` store and require no Redis service.
+
 ## Registration Assumption
 
 The assignment labels `POST /api/register` as “Admin only,” but a new company has no authenticated Admin. This implementation treats registration as the public tenant-bootstrap operation: it atomically creates a company, its first Admin, and a Sanctum token. Every subsequent user is created by an authenticated company Admin through `POST /api/users`.
@@ -79,6 +95,5 @@ The sole Admin of a company cannot be demoted. Another Admin must be created fir
 
 ## Remaining Work
 
-- Tenant-safe expense query caching
 - Queued and scheduled weekly Admin reports
 - Final operational and API request documentation

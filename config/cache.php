@@ -17,6 +17,8 @@ return [
 
     'default' => env('CACHE_STORE', 'database'),
 
+    'expense_list_ttl_minutes' => env('EXPENSE_LIST_CACHE_TTL_MINUTES', 5),
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

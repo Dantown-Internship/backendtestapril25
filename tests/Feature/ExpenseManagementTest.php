@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Expense;
 use App\Models\User;
+use App\Services\ExpenseListCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -125,6 +126,114 @@ class ExpenseManagementTest extends TestCase
         $this->getJson('/api/expenses')->assertOk()->assertJsonCount(10, 'data');
 
         $this->assertLessThanOrEqual(4, count(DB::getQueryLog()));
+    }
+
+    public function test_expense_list_cache_is_scoped_by_tenant_filters_and_pagination(): void
+    {
+        $firstUser = User::factory()->create();
+        $secondUser = User::factory()->create();
+        Expense::factory()->create([
+            'company_id' => $firstUser->company_id,
+            'user_id' => $firstUser->id,
+            'title' => 'First tenant travel',
+            'category' => 'Travel',
+        ]);
+        Expense::factory()->create([
+            'company_id' => $secondUser->company_id,
+            'user_id' => $secondUser->id,
+            'title' => 'Second tenant office',
+            'category' => 'Office',
+        ]);
+        $cache = app(ExpenseListCache::class);
+
+        $this->assertNotSame(
+            $cache->listKey($firstUser->company_id, '', 1, 15),
+            $cache->listKey($secondUser->company_id, '', 1, 15),
+        );
+        $this->assertNotSame(
+            $cache->listKey($firstUser->company_id, 'Travel', 1, 15),
+            $cache->listKey($firstUser->company_id, 'Office', 1, 15),
+        );
+        $this->assertNotSame(
+            $cache->listKey($firstUser->company_id, '', 1, 15),
+            $cache->listKey($firstUser->company_id, '', 2, 15),
+        );
+
+        Sanctum::actingAs($firstUser);
+        $this->getJson('/api/expenses')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.title', 'First tenant travel');
+
+        Sanctum::actingAs($secondUser);
+        $this->getJson('/api/expenses')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.title', 'Second tenant office');
+    }
+
+    public function test_cached_expense_list_is_reused_until_the_company_generation_changes(): void
+    {
+        $employee = User::factory()->create();
+        $expense = Expense::factory()->create([
+            'company_id' => $employee->company_id,
+            'user_id' => $employee->id,
+            'title' => 'Cached title',
+        ]);
+        Sanctum::actingAs($employee);
+
+        $this->getJson('/api/expenses')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Cached title');
+
+        $expense->update(['title' => 'Direct database change']);
+
+        $this->getJson('/api/expenses')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Cached title');
+
+        app(ExpenseListCache::class)->invalidateCompany($employee->company_id);
+
+        $this->getJson('/api/expenses')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Direct database change');
+    }
+
+    public function test_expense_writes_invalidate_only_the_affected_company_cache(): void
+    {
+        $firstCompany = Company::factory()->create();
+        $admin = User::factory()->admin()->create(['company_id' => $firstCompany->id]);
+        $manager = User::factory()->manager()->create(['company_id' => $firstCompany->id]);
+        $expense = Expense::factory()->create([
+            'company_id' => $firstCompany->id,
+            'user_id' => $admin->id,
+        ]);
+        $secondUser = User::factory()->create();
+        $cache = app(ExpenseListCache::class);
+        $secondGeneration = $cache->generation($secondUser->company_id);
+
+        Sanctum::actingAs($admin);
+        $generation = $cache->generation($firstCompany->id);
+        $this->postJson('/api/expenses', [
+            'title' => 'Created expense',
+            'amount' => '15.00',
+            'category' => 'Office',
+        ])->assertCreated();
+        $this->assertSame($generation + 1, $cache->generation($firstCompany->id));
+
+        Sanctum::actingAs($manager);
+        $generation = $cache->generation($firstCompany->id);
+        $this->putJson(
+            "/api/expenses/{$expense->id}",
+            $this->updatePayload('Updated expense'),
+        )->assertOk();
+        $this->assertSame($generation + 1, $cache->generation($firstCompany->id));
+
+        Sanctum::actingAs($admin);
+        $generation = $cache->generation($firstCompany->id);
+        $this->deleteJson("/api/expenses/{$expense->id}")->assertNoContent();
+        $this->assertSame($generation + 1, $cache->generation($firstCompany->id));
+        $this->assertSame($secondGeneration, $cache->generation($secondUser->company_id));
     }
 
     public function test_only_managers_and_admins_can_update_company_expenses(): void
@@ -255,6 +364,8 @@ class ExpenseManagementTest extends TestCase
         ]);
         Sanctum::actingAs($manager);
         $this->withoutExceptionHandling();
+        $cache = app(ExpenseListCache::class);
+        $generation = $cache->generation($manager->company_id);
 
         AuditLog::creating(function (): never {
             throw new RuntimeException('Simulated audit failure');
@@ -275,6 +386,7 @@ class ExpenseManagementTest extends TestCase
 
         $this->assertSame('Original title', $expense->fresh()->title);
         $this->assertDatabaseCount('audit_logs', 0);
+        $this->assertSame($generation, $cache->generation($manager->company_id));
     }
 
     /** @return array{title: string, amount: string, category: string} */

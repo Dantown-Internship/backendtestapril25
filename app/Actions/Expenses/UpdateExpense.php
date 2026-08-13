@@ -4,10 +4,13 @@ namespace App\Actions\Expenses;
 
 use App\Models\Expense;
 use App\Models\User;
+use App\Services\ExpenseListCache;
 use Illuminate\Support\Facades\DB;
 
 class UpdateExpense
 {
+    public function __construct(private readonly ExpenseListCache $cache) {}
+
     /** @param array{title: string, amount: mixed, category: string} $attributes */
     public function handle(User $actor, Expense $expense, array $attributes): Expense
     {
@@ -29,6 +32,8 @@ class UpdateExpense
                     'new' => $this->snapshot($lockedExpense),
                 ],
             ]);
+
+            DB::afterCommit(fn () => $this->cache->invalidateCompany($lockedExpense->company_id));
 
             return $lockedExpense->load('user:id,name,email');
         });
