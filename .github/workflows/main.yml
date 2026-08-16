@@ -1,0 +1,48 @@
+name: Staging Server Deployment
+
+on:
+  push:
+    branches:
+      - main
+jobs:
+  web-deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: ${{ secrets.APP_ENV_STAGING }}
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+
+      - name: Get the latest code
+        uses: actions/checkout@v2.3.2
+
+      - uses: actions/setup-node@master
+
+      - name: Copy .env
+        run: php -r "if (getenv('APP_ENV_STAGING') !== 'development') { file_exists('.env') || copy('.env.example', '.env'); }"
+
+      - name: Install Dependencies
+        run: composer install --ignore-platform-reqs
+
+      - name: Generate storage link
+        run: php artisan storage:link
+
+      - name: Directory Permissions
+        run: chmod -R 777 storage bootstrap/cache
+
+      # NOTE: No database interaction during deployment.
+      # Migrations and seeders must be run manually on the server, e.g.:
+      #   docker-compose exec app php artisan migrate --force
+      #   docker-compose exec app php artisan db:seed --force
+
+      - name: 📂 Sync files
+        uses: SamKirkland/FTP-Deploy-Action@4.0.0
+        with:
+          server: ${{ secrets.FTP_SERVER_STAGING }}
+          username: ${{ secrets.FTP_USERNAME_STAGING }}
+          password: ${{ secrets.FTP_PASSWORD_STAGING }}
+          server-dir: /
