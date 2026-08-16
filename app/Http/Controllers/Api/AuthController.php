@@ -3,11 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -15,23 +16,37 @@ class AuthController extends Controller
     public function register(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
-            'role' => ['sometimes', Rule::in(['Admin', 'Manager', 'Employee'])],
+            'company.name' => ['required', 'string', 'max:255'],
+            'company.email' => ['required', 'email', 'max:255', 'unique:companies,email'],
+            'admin.name' => ['required', 'string', 'max:255'],
+            'admin.email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'admin.password' => ['required', 'string', 'min:8'],
         ]);
 
-        $user = User::create([
-            'company_id' => $request->user()->company_id,
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => $validated['password'],
-            'role' => $validated['role'] ?? 'Employee',
-        ]);
+        [$company, $admin] = DB::transaction(function () use ($validated) {
+            $company = Company::create([
+                'name' => $validated['company']['name'],
+                'email' => $validated['company']['email'],
+            ]);
+
+            $admin = User::create([
+                'company_id' => $company->id,
+                'name' => $validated['admin']['name'],
+                'email' => $validated['admin']['email'],
+                'password' => $validated['admin']['password'],
+                'role' => 'Admin',
+            ]);
+
+            return [$company, $admin];
+        });
+
+        $token = $admin->createToken('api-token')->plainTextToken;
 
         return response()->json([
-            'message' => 'User registered successfully.',
-            'user' => $user->load('company'),
+            'message' => 'Company registered successfully.',
+            'token' => $token,
+            'company' => $company,
+            'user' => $admin->load('company'),
         ], 201);
     }
 

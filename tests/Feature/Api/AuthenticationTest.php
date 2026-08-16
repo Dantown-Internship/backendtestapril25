@@ -22,23 +22,37 @@ it('logs in a user and returns a sanctum token', function () {
     expect($response->json('token'))->toBeString()->not->toBeEmpty();
 });
 
-it('allows only admins to register users within their company', function () {
-    $company = Company::factory()->create();
-    $admin = User::factory()->admin()->for($company)->create();
-    $manager = User::factory()->manager()->for($company)->create();
+it('registers a company with its first admin and returns a sanctum token', function () {
+    $response = $this->postJson('/api/register', [
+        'company' => [
+            'name' => 'Acme Limited',
+            'email' => 'billing@acme.test',
+        ],
+        'admin' => [
+            'name' => 'Acme Admin',
+            'email' => 'admin@acme.test',
+            'password' => 'password',
+        ],
+    ]);
 
-    $this->actingAs($manager, 'sanctum')->postJson('/api/register', [
-        'name' => 'Blocked User',
-        'email' => 'blocked@example.com',
-        'password' => 'password',
-    ])->assertForbidden();
+    $response
+        ->assertCreated()
+        ->assertJsonPath('message', 'Company registered successfully.')
+        ->assertJsonPath('company.name', 'Acme Limited')
+        ->assertJsonPath('user.email', 'admin@acme.test')
+        ->assertJsonPath('user.role', 'Admin')
+        ->assertJsonStructure(['token', 'company' => ['id', 'name', 'email'], 'user' => ['id', 'company_id', 'role']]);
 
-    $this->actingAs($admin, 'sanctum')->postJson('/api/register', [
-        'name' => 'New Employee',
-        'email' => 'employee@example.com',
-        'password' => 'password',
-        'role' => 'Employee',
-    ])->assertCreated()
-        ->assertJsonPath('user.company_id', $company->id)
-        ->assertJsonPath('user.role', 'Employee');
+    expect($response->json('token'))->toBeString()->not->toBeEmpty();
+
+    $this->assertDatabaseHas('companies', [
+        'name' => 'Acme Limited',
+        'email' => 'billing@acme.test',
+    ]);
+
+    $this->assertDatabaseHas('users', [
+        'company_id' => $response->json('company.id'),
+        'email' => 'admin@acme.test',
+        'role' => 'Admin',
+    ]);
 });

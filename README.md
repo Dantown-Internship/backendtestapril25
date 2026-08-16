@@ -17,8 +17,8 @@ Laravel 12 API implementation for a SaaS expense management system with company-
 
 ## Assumptions
 
-- `POST /api/register` is admin-only and creates a user inside the authenticated admin's company.
-- `POST /api/users` is the main admin endpoint for adding users with any allowed role.
+- `POST /api/register` is public company onboarding and creates the first Admin user.
+- `POST /api/users` is the admin-only endpoint for adding users with any allowed role under the authenticated admin's company.
 - Employees can view and create company expenses, but cannot update or delete expenses.
 - Managers can update company expenses, but cannot delete expenses or manage users.
 - Admins can manage company users and expenses.
@@ -52,7 +52,7 @@ The app also works with the default database cache store.
 
 ```text
 POST   /api/login
-POST   /api/register          Admin only
+POST   /api/register          Register company and first Admin
 GET    /api/expenses
 POST   /api/expenses
 PUT    /api/expenses/{id}     Admin, Manager
@@ -105,5 +105,5 @@ php artisan test
 Current local result:
 
 ```text
-Tests: 9 passed (58 assertions)
+Tests: 9 passed (72 assertions)
 ```
